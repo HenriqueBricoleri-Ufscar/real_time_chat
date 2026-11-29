@@ -2,8 +2,9 @@ import threading
 import logging
 import json
 
-from _collections_abc import Callable
-from redis import Redis, RedisError
+from collections.abc import Callable
+from redis import Redis
+from redis.exceptions import RedisError
 from typing import Any
 
 """
@@ -27,7 +28,7 @@ class RedisSubscriber:
         self._stop_event = threading.Event()
         self._ready_event = threading.Event()
         
-        self._thread = threading.Thread() | None = None
+        self._thread = threading.Thread()
         self._lock = threading.Lock()
         
     def start(self) -> None:
@@ -85,7 +86,7 @@ class RedisSubscriber:
                     
                     message_type = message.get("type")
                     
-                    if message_type == "pubsubscribe":
+                    if message_type == "psubscribe":
                         self._ready_event.set()
                         
                         logger.info("successfully subscribed to Redis event")
@@ -126,6 +127,13 @@ class RedisSubscriber:
 
         try:
             event = json.loads(payload)
+            
+            logger.info(
+                "Received Redis event: channel=%s, event_seq=%s, type=%s",
+                channel,
+                event.get("event_seq"),
+                event.get("type")
+            )
 
             if not isinstance(event, dict):
                 logger.warning("Ignoring invalid event from channel %s.",channel)

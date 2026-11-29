@@ -13,7 +13,8 @@ class IdempotencyConflict(Exception):
 
 class MessageRepository:
     
-    HISTORY_LIMIT = 3
+    HISTORY_LIMIT = 1000
+    EVENT_HISTORY_LIMIT = 1000
     IDEMPOTENCY_TTL = 86400 # 60*60*24
     
     
@@ -46,17 +47,32 @@ class MessageRepository:
         
         local message_json = cjson.encode(message)
         
-        redis.call("HSET", KEYS[3], tostring(seq), message_json)
-        redis.call("RPUSH", KEYS[2], tostring(seq))
+        redis.call(
+            "HSET",
+            KEYS[3],
+            tostring(seq),
+            message_json
+        )
+        
+        redis.call(
+            "RPUSH",
+            KEYS[2],
+            tostring(seq)
+        )
         
         while redis.call("LLEN", KEYS[2]) > tonumber(ARGV[6]) do
             local old_seq = redis.call("LPOP", KEYS[2])
-            redis.call("HDEL", KEYS[3], old_seq)
+            
+            redis.call(
+                "HDEL",
+                KEYS[3],
+                old_seq
+            )
         end
         
         local idempotency_record = cjson.encode({
-            fingerprint = ARGV[1],
-            message = message
+            fingerprint=ARGV[1],
+            message=message
         })
         
         redis.call(
@@ -67,14 +83,35 @@ class MessageRepository:
             tonumber(ARGV[5])
         )
         
+        local event_seq = redis.call("INCR", KEYS[6])
+        
+        local event = {
+            event_seq = tonumber(event_seq),
+            room_id = ARGV[7],
+            type = "message",
+            message_seq = tonumber(seq),
+            data = message
+        }
+        
+        local event_json = cjson.encode(event)
+        
+        redis.call(
+            "RPUSH",
+            KEYS[7],
+            event_json
+        )
+        
+        redis.call(
+            "LTRIM",
+            KEYS[7],
+            -tonumber(ARGV[8]),
+            -1
+        )
+        
         redis.call(
             "PUBLISH",
             KEYS[5],
-            cjson.encode({
-                event = "message",
-                message_seq = tonumber(seq),
-                data = message
-            })
+            event_json
         )
         
         return {0, message_json}
@@ -82,7 +119,11 @@ class MessageRepository:
     
     # Marca uma mensagem como excluída, sem remover sua posição.
     DELETE_MESSAGE_SCRIPT = """
-        local raw = redis.call("HGET", KEYS[1], ARGV[1])
+        local raw = redis.call(
+            "HGET",
+            KEYS[1],
+            ARGV[1]
+        )
 
         if not raw then
             return {-1}
@@ -104,16 +145,42 @@ class MessageRepository:
 
         local updated = cjson.encode(message)
 
-        redis.call("HSET", KEYS[1], ARGV[1], updated)
+        redis.call(
+            "HSET",
+            KEYS[1],
+            ARGV[1],
+            updated
+        )
+
+        local event_seq = redis.call("INCR", KEYS[3])
+
+        local event = {
+            event_seq = tonumber(event_seq),
+            room_id = ARGV[4],
+            type = "delete",
+            message_seq = tonumber(ARGV[1]),
+            data = message
+        }
+
+        local event_json = cjson.encode(event)
+
+        redis.call(
+            "RPUSH",
+            KEYS[4],
+            event_json
+        )
+
+        redis.call(
+            "LTRIM",
+            KEYS[4],
+            -tonumber(ARGV[5]),
+            -1
+        )
 
         redis.call(
             "PUBLISH",
             KEYS[2],
-            cjson.encode({
-                event = "delete",
-                message_seq = tonumber(ARGV[1]),
-                data = message
-            })
+            event_json
         )
 
         return {0, updated}
@@ -142,6 +209,12 @@ class MessageRepository:
         key_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()
         return f"chat:rooms:{room_id}:idempotency:{key_hash}"
     
+    def _event_seq_key(self, room_id: int) -> str:
+        return f"chat:rooms:{room_id}:event_seq"
+    
+    def _event_history_key(self, room_id: int) -> str:
+        return f"chat:rooms:{room_id}:event_history"
+    
     #--Messages--
     
     def send_message(self, room_id: int, author: str, content: str, idempotency_key: str):
@@ -165,7 +238,9 @@ class MessageRepository:
                 self._order_key(room_id),
                 self._messages_key(room_id),
                 self._idempotency_key(room_id, idempotency_key),
-                self._events_channel(room_id)
+                self._events_channel(room_id),
+                self._event_seq_key(room_id),
+                self._event_history_key(room_id)
             ],
             args=[
                 fingerprint,
@@ -173,7 +248,9 @@ class MessageRepository:
                 content,
                 created_at,
                 self.IDEMPOTENCY_TTL,
-                self.HISTORY_LIMIT
+                self.HISTORY_LIMIT,
+                room_id,
+                self.EVENT_HISTORY_LIMIT
             ]
         )
         
@@ -222,12 +299,16 @@ class MessageRepository:
         result = self._delete_script(
             keys=[
                 self._messages_key(room_id),
-                self._events_channel(room_id)
+                self._events_channel(room_id),
+                self._event_seq_key(room_id),
+                self._event_history_key(room_id)
             ],
             args=[
                 str(message_seq),
                 author,
-                deleted_at
+                deleted_at,
+                room_id,
+                self.EVENT_HISTORY_LIMIT
             ]
         )
         
