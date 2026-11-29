@@ -13,7 +13,7 @@ class IdempotencyConflict(Exception):
 
 class MessageRepository:
     
-    HISTORY_LIMIT = 1000
+    HISTORY_LIMIT = 3
     IDEMPOTENCY_TTL = 86400 # 60*60*24
     
     
@@ -179,7 +179,7 @@ class MessageRepository:
         
         status = int(result[0])
         if status == -1:
-            raise self.IdempotencyConflict(
+            raise IdempotencyConflict(
                 "Idempotency-key already used with a different payload"
             )
             
