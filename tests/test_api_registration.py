@@ -1,0 +1,33 @@
+
+from flask import Flask
+
+from app.api import register_routes
+
+
+def test_event_route_is_registered():
+
+    app = Flask(__name__)
+
+    register_routes(app)
+
+    registered_routes = {
+        rule.rule
+        for rule in app.url_map.iter_rules()
+    }
+
+    assert "/rooms/<int:room_id>/events" in registered_routes
+
+
+def test_event_route_accepts_get():
+
+    app = Flask(__name__)
+
+    register_routes(app)
+
+    event_route = next(
+        rule
+        for rule in app.url_map.iter_rules()
+        if rule.rule == "/rooms/<int:room_id>/events"
+    )
+
+    assert "GET" in event_route.methods

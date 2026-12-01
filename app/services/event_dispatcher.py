@@ -44,19 +44,14 @@ class EventSubscription:
         with self._lock:
             if self._closed:
                 return False
-
             try:
-
                 self._events.put_nowait(deepcopy(event))
                 return True
-
             except queue.Full:
-
                 logger.warning("Event queue overflow for room %s.", self.room_id)
-
                 self._closed = True
                 self._overflowed = True
-
+                
                 # Remove pending events because they will be recovered
                 # through the persistent Redis event history.
                 while True:
@@ -74,7 +69,6 @@ class EventSubscription:
     def get(self, timeout: float | None = None) -> Any:
         """
         Retrieves the next event from the client's queue.
-
         May raise queue.Empty when the timeout expires.
         """
 
@@ -122,7 +116,6 @@ class EventDispatcher:
     def _extract_room_id(self, channel: str) -> str | None:
         """
         Extracts the room ID from a Redis channel.
-
         Example:
             chat:rooms:1:events -> 1
         """

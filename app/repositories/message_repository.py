@@ -256,10 +256,8 @@ class MessageRepository:
         
         status = int(result[0])
         if status == -1:
-            raise IdempotencyConflict(
-                "Idempotency-key already used with a different payload"
-            )
-            
+            raise IdempotencyConflict("Idempotency-key already used with a different payload")
+        
         message = json.loads(result[1])
         
         return message, status == 0
@@ -322,7 +320,3 @@ class MessageRepository:
         message = json.loads(result[1])
         
         return message, status == 0
-        
-            
-    
-    

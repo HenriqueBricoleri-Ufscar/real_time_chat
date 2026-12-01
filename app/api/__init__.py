@@ -1,7 +1,8 @@
 from flask_restful import Api
-from .room import RoomsListResource
 
+from .room import RoomsListResource
 from .message import MessageListResource, MessageResource
+from .events import RoomEventsResource
 
 def register_routes(app):
     api = Api(app)
@@ -19,4 +20,9 @@ def register_routes(app):
     api.add_resource(
         MessageResource,
         "/rooms/<int:room_id>/messages/<int:message_seq>"
+    )
+    
+    api.add_resource(
+        RoomEventsResource,
+        "/rooms/<int:room_id>/events",
     )

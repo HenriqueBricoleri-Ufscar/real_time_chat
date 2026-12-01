@@ -84,4 +84,3 @@ class MessageResource(Resource):
 
         except PermissionError as err:
             return {"error": str(err)}, 403
-            

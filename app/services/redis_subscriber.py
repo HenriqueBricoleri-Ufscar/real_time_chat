@@ -146,8 +146,3 @@ class RedisSubscriber:
 
         except Exception:
             logger.exception("Local event handler failed while processing Redis event.")
-                
-         
-                
-                
-        

@@ -12,5 +12,5 @@ def create_app():
     app.extensions["redis"] = conn.connect()
 
     register_routes(app)
-        
+    
     return app

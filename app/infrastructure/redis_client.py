@@ -18,6 +18,5 @@ class RedisConnectionHandle:
                 port=self.__port,
                 db=self.__db,
                 decode_responses=True
-
             )
         return self.__connection

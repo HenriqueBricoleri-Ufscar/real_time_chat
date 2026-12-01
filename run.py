@@ -5,7 +5,6 @@ from app import create_app
 from app.services.event_dispatcher import EventDispatcher
 from app.services.redis_subscriber import RedisSubscriber
 
-
 app = create_app()
 
 import logging
@@ -30,26 +29,20 @@ if __name__ == "__main__":
     except ValueError:
         raise SystemExit("Invalid port number.")
 
-    # Get the Redis connection created by create_app().
     redis_conn = app.extensions["redis"]
 
-    # Create one local dispatcher per Flask process.
     dispatcher = EventDispatcher()
 
-    # Create one independent Redis subscriber per Flask process.
     subscriber = RedisSubscriber(
         redis_conn=redis_conn,
         event_handler=dispatcher.dispatch
     )
 
-    # Make the components accessible through Flask.
     app.extensions["event_dispatcher"] = dispatcher
     app.extensions["redis_subscriber"] = subscriber
 
-    # Start the Pub/Sub subscriber.
     subscriber.start()
 
-    # Wait until Redis confirms the subscription.
     if not subscriber.wait_until_ready(timeout=5):
         subscriber.stop()
         dispatcher.close_all()
@@ -69,7 +62,6 @@ if __name__ == "__main__":
         )
 
     finally:
-
         print("Shutting down Flask instance...")
 
         subscriber.stop()
