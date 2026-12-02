@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: chat-config
+data:
+  APP_HOST: "0.0.0.0"
+  FLASK_DEBUG: "0"
+  REDIS_HOST: "redis"
+  REDIS_PORT: "6379"
+  REDIS_DB: "13"
+  MESSAGE_HISTORY_LIMIT: "1000"

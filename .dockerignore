@@ -1,0 +1,32 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# Python virtual environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Git and editor metadata
+.git/
+.gitignore
+.vscode/
+.idea/
+
+# Tests and local test artifacts (not needed by the runtime image)
+tests/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local Redis data and logs
+redis-data/
+*.log
+
+# Archives and generated packages
+*.zip
