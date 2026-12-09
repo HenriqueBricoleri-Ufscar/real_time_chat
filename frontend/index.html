@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#1e1f22">
+    <meta name="description" content="Plataforma distribuída de conversas em tempo real">
+    <title>Conversa — Chat</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+    <div class="app-shell">
+
+        <aside class="server-rail">
+            <div class="app-logo" title="Chat">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v9a2.5 2.5 0 0 1-2.5 2.5H11l-5 4v-4.2A2.5 2.5 0 0 1 4 14.5z"
+                          fill="none" stroke="currentColor" stroke-width="1.8"
+                          stroke-linejoin="round"/>
+                    <path d="M8 9h8M8 12.5h5" stroke="currentColor"
+                          stroke-width="1.8" stroke-linecap="round"/>
+                </svg>
+            </div>
+            <div class="rail-separator"></div>
+            <div class="rail-indicator"></div>
+        </aside>
+
+        <aside class="sidebar" id="sidebar">
+            <header class="sidebar-header">
+                <span>Salas</span>
+                <button class="icon-button" id="refresh-rooms"
+                        title="Atualizar salas" aria-label="Atualizar salas">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M20 7v5h-5M4 17v-5h5"
+                              fill="none" stroke="currentColor"
+                              stroke-width="2" stroke-linecap="round"
+                              stroke-linejoin="round"/>
+                        <path d="M5.5 9A7 7 0 0 1 18 6l2 1M4 17l2-1a7 7 0 0 0 12.5-3"
+                              fill="none" stroke="currentColor"
+                              stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                </button>
+            </header>
+
+            <div class="sidebar-section-label">
+                <span>CANAIS DE TEXTO</span>
+            </div>
+
+            <div id="room-list" class="room-list">
+                <div class="empty-sidebar">Carregando salas...</div>
+            </div>
+
+            <button class="create-room-button" id="create-room">
+                <span class="plus">+</span>
+                Criar sala
+            </button>
+
+            <footer class="user-panel">
+                <div class="avatar user-avatar" id="current-avatar">?</div>
+                <div class="user-information">
+                    <strong id="current-username">Visitante</strong>
+                    <span>Minha conta</span>
+                </div>
+                <button class="icon-button edit-user-button" id="change-user"
+                        title="Trocar nome" aria-label="Trocar nome">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m14 5 5 5M4 20l4.5-1 11-11a2.12 2.12 0 0 0-3-3l-11 11z"
+                              fill="none" stroke="currentColor"
+                              stroke-width="1.8" stroke-linejoin="round"/>
+                    </svg>
+                </button>
+                <span class="connection-dot disconnected"
+                      id="connection-dot" title="Desconectado"></span>
+            </footer>
+        </aside>
+
+        <main class="chat-main">
+            <header class="chat-header">
+                <button class="icon-button mobile-menu"
+                        id="mobile-menu" aria-label="Abrir salas">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4 6h16M4 12h16M4 18h16"
+                              fill="none" stroke="currentColor"
+                              stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                </button>
+
+                <span class="channel-hash">#</span>
+                <h1 id="active-room-name">Selecione uma sala</h1>
+
+                <div class="header-spacer"></div>
+
+                <span class="connection-label" id="connection-label">
+                    Desconectado
+                </span>
+                <span class="connection-dot disconnected"
+                      id="header-connection-dot"></span>
+            </header>
+
+            <section class="chat-content" id="chat-content">
+                <div class="welcome-screen" id="welcome-screen">
+                    <div class="welcome-icon">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v9a2.5 2.5 0 0 1-2.5 2.5H11l-5 4v-4.2A2.5 2.5 0 0 1 4 14.5z"
+                                  fill="none" stroke="currentColor"
+                                  stroke-width="1.5"/>
+                        </svg>
+                    </div>
+                    <h2>Bem-vindo ao chat</h2>
+                    <p>Selecione uma sala na barra lateral ou crie uma nova para começar a conversar.</p>
+                </div>
+
+                <div class="messages-list" id="messages-list"
+                     aria-live="polite"></div>
+            </section>
+
+            <footer class="composer-area">
+                <form id="message-form" class="message-form">
+                    <textarea
+                        id="message-input"
+                        rows="1"
+                        maxlength="1000"
+                        placeholder="Selecione uma sala para conversar"
+                        aria-label="Mensagem"
+                        disabled
+                    ></textarea>
+
+                    <button class="send-button" id="send-button"
+                            type="submit" aria-label="Enviar mensagem"
+                            disabled>
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"
+                                  fill="none" stroke="currentColor"
+                                  stroke-width="1.8" stroke-linecap="round"
+                                  stroke-linejoin="round"/>
+                        </svg>
+                    </button>
+                </form>
+                <p class="composer-hint">
+                    <strong>Enter</strong> para enviar ·
+                    <strong>Shift + Enter</strong> para quebrar linha
+                </p>
+            </footer>
+        </main>
+
+        <aside class="members-panel">
+            <header class="members-header">
+                <span>ONLINE</span>
+                <span class="members-count" id="online-count">0</span>
+            </header>
+            <div id="online-list" class="online-list">
+                <p class="members-empty">Nenhum usuário online.</p>
+            </div>
+        </aside>
+
+    </div>
+
+    <div class="sidebar-overlay" id="sidebar-overlay"></div>
+
+    <div class="toast-container" id="toast-container"
+         aria-live="assertive"></div>
+
+    <dialog id="user-dialog" class="modal">
+        <form id="user-form" class="modal-content">
+            <h2 id="user-dialog-title">Como devemos chamar você?</h2>
+            <p>Seu nome será utilizado para identificar suas mensagens e sua presença nas salas.</p>
+            <label for="username-input">Nome de usuário</label>
+            <input id="username-input" maxlength="80"
+                   autocomplete="nickname" required
+                   placeholder="Digite seu nome">
+            <div class="modal-actions">
+                <button type="button" class="secondary-button modal-cancel"
+                        id="cancel-user">Cancelar</button>
+                <button type="submit" class="primary-button">Continuar</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="room-dialog" class="modal">
+        <form id="room-form" class="modal-content">
+            <h2>Criar uma sala</h2>
+            <p>Crie um espaço para iniciar uma nova conversa.</p>
+            <label for="room-name-input">Nome da sala</label>
+            <input id="room-name-input" maxlength="80"
+                   required placeholder="ex.: geral">
+            <div class="modal-actions">
+                <button type="button" class="secondary-button"
+                        id="cancel-room">Cancelar</button>
+                <button type="submit" class="primary-button">Criar sala</button>
+            </div>
+        </form>
+    </dialog>
+
+</body>
+</html>
