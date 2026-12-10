@@ -31,6 +31,9 @@ WORKDIR /app
 COPY --from=dependencies /opt/venv /opt/venv
 COPY --chown=app:app app ./app
 COPY --chown=app:app run.py ./run.py
+COPY --chown=app:app app ./app
+COPY --chown=app:app frontend ./frontend
+COPY --chown=app:app run.py ./run.py
 
 USER app
 
