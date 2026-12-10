@@ -101,13 +101,18 @@ class PresenceRepository:
         local time = redis.call("TIME")
         local now_ms = tonumber(time[1]) * 1000
             + math.floor(tonumber(time[2]) / 1000)
+
         local cutoff = now_ms - tonumber(ARGV[1])
+
+        -- O limite exclusivo garante que usuários com exatamente
+        -- 30 segundos de inatividade ainda não sejam expirados.
+        local exclusive_cutoff = "(" .. tostring(cutoff)
 
         local stale_users = redis.call(
             "ZRANGEBYSCORE",
             KEYS[1],
             "-inf",
-            tostring(cutoff),
+            exclusive_cutoff,
             "WITHSCORES",
             "LIMIT",
             0,
@@ -138,12 +143,14 @@ class PresenceRepository:
                 local event_json = cjson.encode(event)
 
                 redis.call("RPUSH", KEYS[4], event_json)
+
                 redis.call(
                     "LTRIM",
                     KEYS[4],
                     -tonumber(ARGV[4]),
                     -1
                 )
+
                 redis.call("PUBLISH", KEYS[3], event_json)
 
                 table.insert(expired_users, user_id)

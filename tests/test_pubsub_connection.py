@@ -1,34 +1,39 @@
+from time import monotonic
 
-from app.infrastructure.redis_client import RedisConnectionHandle
+import pytest
 
-redis_conn = RedisConnectionHandle().connect()
 
-try:
-    print("Redis PING:", redis_conn.ping())
+pytestmark = pytest.mark.integration
 
+
+def test_redis_accepts_pattern_subscription(redis_conn):
     pubsub = redis_conn.pubsub(
         ignore_subscribe_messages=False
     )
 
     channel_pattern = "chat:rooms:*:events"
 
-    print("Subscribing to:", channel_pattern)
+    try:
+        pubsub.psubscribe(channel_pattern)
 
-    pubsub.psubscribe(channel_pattern)
+        deadline = monotonic() + 5
+        subscription_response = None
 
-    response = pubsub.get_message(timeout=5.0)
+        while monotonic() < deadline:
+            response = pubsub.get_message(timeout=0.2)
 
-    print("Subscription response:", repr(response))
+            if (
+                response is not None
+                and response.get("type") == "psubscribe"
+            ):
+                subscription_response = response
+                break
 
-    if response is None:
-        raise RuntimeError("Redis did not confirm the subscription.")
+        assert subscription_response is not None
 
-    assert response["type"] == "psubscribe"
+        assert subscription_response["type"] == "psubscribe"
 
-    print("Pub/Sub subscription successful.")
+        assert subscription_response["pattern"] is None
 
-finally:
-    if "pubsub" in locals():
+    finally:
         pubsub.close()
-
-    redis_conn.close()

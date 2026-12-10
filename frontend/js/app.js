@@ -15,7 +15,11 @@ const state = {
     eventSource: null,
     heartbeatTimer: null,
     onlineUsers: new Set(),
-    sending: false
+    sending: false,
+
+    connectionGeneration: 0,
+    resyncing: false,
+    resyncAttempts: 0
 };
 
 const $ = id => document.getElementById(id);
@@ -223,6 +227,9 @@ async function loadRooms() {
 }
 
 function stopRoomConnections() {
+    // Invalida callbacks e recuperações pertencentes à conexão anterior.
+    state.connectionGeneration++;
+
     if (state.eventSource) {
         state.eventSource.close();
         state.eventSource = null;
@@ -232,6 +239,9 @@ function stopRoomConnections() {
         clearInterval(state.heartbeatTimer);
         state.heartbeatTimer = null;
     }
+
+    state.resyncing = false;
+    state.resyncAttempts = 0;
 
     updateConnection("disconnected");
 }
@@ -308,9 +318,204 @@ async function enterRoom(room) {
     }
 }
 
-function connectEvents(roomId, cursor) {
+function isCurrentRoomConnection(roomId, generation) {
+    return (
+        generation === state.connectionGeneration &&
+        state.activeRoom !== null &&
+        String(state.activeRoom.id) === String(roomId)
+    );
+}
+
+function isCurrentEventSource(source, roomId, generation) {
+    return (
+        state.eventSource === source &&
+        isCurrentRoomConnection(roomId, generation)
+    );
+}
+
+/**
+ * Reconstrói o estado atual da sala usando as APIs REST.
+ *
+ * GET /rooms/{id}/messages?after_seq=0
+ * GET /rooms/{id}/presence
+ *
+ * O snapshot substitui o estado local: não basta adicionar
+ * mensagens, pois eventos de exclusão também podem ter sido perdidos.
+ */
+async function synchronizeRoomSnapshot(roomId, generation) {
+    const [history, users] = await Promise.all([
+        api.getMessages(roomId, 0),
+        api.getPresence(roomId)
+    ]);
+
+    // A sala pode ter sido trocada enquanto as requisições estavam ativas.
+    if (!isCurrentRoomConnection(roomId, generation)) {
+        return false;
+    }
+
+    const shouldScroll = isNearBottom();
+
+    // Reconstrói integralmente as mensagens retidas no Redis.
+    state.messages.clear();
+    state.lastMessageSeq = 0;
+
+    for (const message of history.messages) {
+        state.messages.set(message.seq, message);
+
+        state.lastMessageSeq = Math.max(
+            state.lastMessageSeq,
+            message.seq
+        );
+    }
+
+    // Reconstrói a presença atual, em vez de reaplicar eventos antigos.
+    state.onlineUsers = new Set(
+        users.map(user => user.userId)
+    );
+
+    renderMessages();
+    renderPresence();
+
+    if (shouldScroll) {
+        scrollToBottom();
+    }
+
+    if (history.historyTruncated) {
+        toast(
+            "O histórico antigo de mensagens também sofreu retenção. As mensagens atualmente disponíveis foram sincronizadas."
+        );
+    }
+
+    return true;
+}
+
+/**
+ * Trata o evento de controle history_truncated.
+ *
+ * O latest_seq representa o último evento incluído no snapshot
+ * de histórico que o servidor consultou ao abrir o fluxo.
+ */
+async function handleHistoryTruncated(
+    event,
+    source,
+    roomId,
+    generation
+) {
+    if (!isCurrentEventSource(source, roomId, generation)) {
+        return;
+    }
+
+    if (state.resyncing) {
+        return;
+    }
+
+    const payload = parseEvent(event);
+
+    if (!payload) {
+        return;
+    }
+
+    const latestSeq = Number(payload.latest_seq);
+
+    if (
+        !Number.isSafeInteger(latestSeq) ||
+        latestSeq < 0
+    ) {
+        toast("O servidor enviou um cursor de recuperação inválido.");
+        return;
+    }
+
+    state.resyncing = true;
+
+    // Interrompe o fluxo que contém uma lacuna irrecuperável.
+    source.close();
+
+    if (state.eventSource === source) {
+        state.eventSource = null;
+    }
+
+    updateConnection("reconnecting");
+
+    try {
+        const synchronized = await synchronizeRoomSnapshot(
+            roomId,
+            generation
+        );
+
+        if (!synchronized) {
+            return;
+        }
+
+        EventSeq = latestSeq;
+        state.resyncAttempts = 0;
+
+        toast(
+            "Fluxo recuperado: mensagens e presença foram sincronizadas.",
+            "success"
+        );
+
+        connectEvents(
+            roomId,
+            state.lastEventSeq,
+            generation
+        );
+
+    } catch (error) {
+        if (!isCurrentRoomConnection(roomId, generation)) {
+            return;
+        }
+
+        state.resyncAttempts++;
+
+        const attempt = state.resyncAttempts;
+        const maxAttempts = 3;
+
+        if (attempt <= maxAttempts) {
+            toast(
+                `Falha ao sincronizar a sala. Nova tentativa ${attempt}/${maxAttempts}: ${error.message}`
+            );
+
+            // Backoff simples para evitar reconexões em sequência.
+            window.setTimeout(() => {
+                if (
+                    isCurrentRoomConnection(roomId, generation) &&
+                    !state.eventSource
+                ) {
+                    connectEvents(
+                        roomId,
+                        state.lastEventSeq,
+                        generation
+                    );
+                }
+            }, 1000 * attempt);
+
+        } else {
+            updateConnection("disconnected");
+
+            toast(
+                "Não foi possível recuperar a sala após três tentativas. Entre novamente na sala para tentar sincronizar o estado."
+            );
+        }
+
+    } finally {
+        if (generation === state.connectionGeneration) {
+            state.resyncing = false;
+        }
+    }
+}
+
+function connectEvents(
+    roomId,
+    cursor,
+    generation = state.connectionGeneration
+) {
+    if (!isCurrentRoomConnection(roomId, generation)) {
+        return;
+    }
+
     if (state.eventSource) {
         state.eventSource.close();
+        state.eventSource = null;
     }
 
     const source = new EventSource(
@@ -320,51 +525,86 @@ function connectEvents(roomId, cursor) {
     state.eventSource = source;
 
     source.onopen = () => {
-        if (state.eventSource === source) {
+        if (isCurrentEventSource(source, roomId, generation)) {
             updateConnection("connected");
         }
     };
 
     source.onerror = () => {
-        if (state.eventSource === source) {
+        if (isCurrentEventSource(source, roomId, generation)) {
             updateConnection("reconnecting");
         }
     };
 
     source.addEventListener("message", event => {
+        if (!isCurrentEventSource(source, roomId, generation)) {
+            return;
+        }
+
         handleMessageEvent(event);
     });
 
     source.addEventListener("delete", event => {
+        if (!isCurrentEventSource(source, roomId, generation)) {
+            return;
+        }
+
         handleDeleteEvent(event);
     });
 
     source.addEventListener("user_online", event => {
+        if (!isCurrentEventSource(source, roomId, generation)) {
+            return;
+        }
+
         handlePresenceEvent(event, true);
     });
 
     source.addEventListener("user_offline", event => {
+        if (!isCurrentEventSource(source, roomId, generation)) {
+            return;
+        }
+
         handlePresenceEvent(event, false);
     });
 
-    // Compatibilidade com um servidor que utilize o nome genérico.
     source.addEventListener("presence", event => {
+        if (!isCurrentEventSource(source, roomId, generation)) {
+            return;
+        }
+
         handleGenericPresenceEvent(event);
     });
 
-    source.addEventListener("history_truncated", () => {
-        toast(
-            "O servidor informou que parte do histórico de eventos expirou."
+    source.addEventListener("history_truncated", event => {
+        handleHistoryTruncated(
+            event,
+            source,
+            roomId,
+            generation
         );
     });
 
     source.addEventListener("resync", () => {
-        toast("Fluxo SSE interrompido. Reconectando para recuperar eventos.");
+        if (!isCurrentEventSource(source, roomId, generation)) {
+            return;
+        }
+
+        toast(
+            "Fluxo SSE interrompido. Reconectando para recuperar eventos."
+        );
+
         source.close();
 
-        if (state.eventSource === source && state.activeRoom) {
-            connectEvents(roomId, state.lastEventSeq);
+        if (state.eventSource === source) {
+            state.eventSource = null;
         }
+
+        connectEvents(
+            roomId,
+            state.lastEventSeq,
+            generation
+        );
     });
 }
 
@@ -380,8 +620,14 @@ function parseEvent(event) {
 function updateEventCursor(event) {
     const id = Number(event.lastEventId);
 
-    if (Number.isFinite(id)) {
-        state.lastEventSeq = Math.max(state.lastEventSeq, id);
+    if (
+        Number.isSafeInteger(id) &&
+        id >= 0
+    ) {
+        state.lastEventSeq = Math.max(
+            state.lastEventSeq,
+            id
+        );
     }
 }
 
